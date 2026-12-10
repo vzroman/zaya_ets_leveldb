@@ -76,6 +76,7 @@
 }).
 
 -define(LOAD_BATCH_SIZE, 1000).
+-define(BYPASS_BATCH_SIZE, 100).
 
 %%=================================================================
 %%	SERVICE
@@ -133,13 +134,15 @@ remove(Params)->
 read(#ref{ets = EtsRef}, Keys)->
   zaya_ets:read(EtsRef, Keys).
 
-write(#ref{ets = EtsRef, leveldb = LeveldbRef, pool = disabled}, KVs)->
+write(#ref{ets = EtsRef, leveldb = LeveldbRef, pool = Pool}, KVs)
+  when Pool =:= disabled; length(KVs) > ?BYPASS_BATCH_SIZE->
   zaya_leveldb:write(LeveldbRef, KVs),
   zaya_ets:write(EtsRef, KVs);
 write(#ref{pool = Pool}, KVs)->
   zaya_pool:call(Pool, [{write, KVs}]).
 
-delete(#ref{ets = EtsRef, leveldb = LeveldbRef, pool = disabled}, Keys)->
+delete(#ref{ets = EtsRef, leveldb = LeveldbRef, pool = Pool}, Keys)
+  when Pool =:= disabled; length(Keys) > ?BYPASS_BATCH_SIZE->
   zaya_leveldb:delete(LeveldbRef, Keys),
   zaya_ets:delete(EtsRef, Keys);
 delete(#ref{pool = Pool}, Keys)->
@@ -185,7 +188,8 @@ dump_batch(#ref{ets = EtsRef, leveldb = LeveldbRef}, KVs)->
 %%=================================================================
 %%	TRANSACTION API
 %%=================================================================
-commit(#ref{ets = EtsRef, leveldb = LeveldbRef, pool = disabled}, Write, Delete)->
+commit(#ref{ets = EtsRef, leveldb = LeveldbRef, pool = Pool}, Write, Delete)
+  when Pool =:= disabled; (length(Write)+length(Delete)) > ?BYPASS_BATCH_SIZE ->
   zaya_leveldb:commit(LeveldbRef, Write, Delete),
   zaya_ets:commit(EtsRef, Write, Delete),
   ok;
